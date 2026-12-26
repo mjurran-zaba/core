@@ -10,6 +10,7 @@ package moe.rukamori.archivetune.innertube.models.response
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import moe.rukamori.archivetune.innertube.models.ResponseContext
+import moe.rukamori.archivetune.innertube.models.StreamingProtocol
 import moe.rukamori.archivetune.innertube.models.Thumbnails
 
 /**
@@ -47,7 +48,43 @@ data class PlayerResponse(
         val formats: List<Format>?,
         val adaptiveFormats: List<Format>,
         val expiresInSeconds: Int? = null,
+        /**
+         * SABR (server-side adaptive bitrate / UMP) delivery endpoint, when the
+         * client used for this response is served by SABR.
+         *
+         * PROPOSAL / unverified: the key name follows the player-response shape
+         * observed by other InnerTube clients, but no capture from this repo has
+         * confirmed it. It is optional, so a missing or misnamed key simply stays
+         * null — [hasSabrSignal] and [isSabrOnly] remain correct from the formats
+         * alone. Confirm on a real device before relying on this property.
+         */
+        @SerialName("serverAbrStreamingUrl")
+        val serverAbrStreamingUrl: String? = null,
     ) {
+        /** Every format in the response, progressive and adaptive. */
+        val allFormats: List<Format>
+            get() = formats.orEmpty() + adaptiveFormats
+
+        /**
+         * True when this response is served over SABR: either the response
+         * advertises a SABR endpoint, or at least one format's media location
+         * carries an enabled `sabr` parameter.
+         */
+        val hasSabrSignal: Boolean
+            get() = serverAbrStreamingUrl != null || allFormats.any { it.streamingProtocol == StreamingProtocol.SABR }
+
+        /**
+         * True when nothing in this response can be fetched as a plain or
+         * ciphered URL, i.e. a fallback client is required for playback.
+         */
+        val isSabrOnly: Boolean
+            get() =
+                allFormats.any { it.streamingProtocol == StreamingProtocol.SABR } &&
+                    allFormats.none {
+                        it.streamingProtocol == StreamingProtocol.DIRECT_URL ||
+                            it.streamingProtocol == StreamingProtocol.CIPHERED_URL
+                    }
+
         @Serializable
         data class Format(
             val itag: Int,
@@ -72,6 +109,17 @@ data class PlayerResponse(
         ) {
             val isAudio: Boolean
                 get() = width == null
+
+            /**
+             * How this format advertises its media location, with the `sabr`
+             * query parameter resolved into a type instead of a string match.
+             */
+            val streamingProtocol: StreamingProtocol
+                get() = StreamingProtocol.of(url, signatureCipher, cipher)
+
+            /** True when this format is delivered over SABR. */
+            val isSabr: Boolean
+                get() = streamingProtocol == StreamingProtocol.SABR
         }
     }
 
