@@ -7,6 +7,7 @@
 
 package moe.rukamori.archivetune.innertube.pages
 
+import moe.rukamori.archivetune.innertube.InnerTubeParseLog
 import moe.rukamori.archivetune.innertube.models.BrowseEndpoint
 import moe.rukamori.archivetune.innertube.models.GridRenderer
 import moe.rukamori.archivetune.innertube.models.MusicShelfRenderer
@@ -33,6 +34,8 @@ data class BrowseResult(
     companion object {
         fun sections(contents: List<SectionListRenderer.Content>): List<Item> =
             contents.flatMap { content ->
+                // [VoidTune Patch: WP5 unknown-section logging]
+                InnerTubeParseLog.unknownSection("BrowseResult.sections", content)
                 buildList {
                     content.gridRenderer?.let { add(grid(it)) }
                     content.musicCarouselShelfRenderer?.let { shelf ->

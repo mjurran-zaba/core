@@ -337,6 +337,8 @@ object YouTube {
                 }
 
                 content.musicShelfRenderer?.toSearchSummary()?.let(summaries::add)
+                // [VoidTune Patch: WP5 unknown-section logging]
+                InnerTubeParseLog.unknownSection("searchSummary", content)
             }
 
             SearchSummaryPage(
@@ -377,6 +379,10 @@ object YouTube {
                     .orEmpty()
             val shelves =
                 contents.flatMap { content ->
+                    // [VoidTune Patch: WP5 unknown-section logging]
+                    if (content.musicShelfRenderer == null && content.itemSectionRenderer == null) {
+                        InnerTubeParseLog.unknownSection("search", content)
+                    }
                     buildList {
                         content.musicShelfRenderer?.let { add(it) }
                         content.itemSectionRenderer
@@ -427,7 +433,7 @@ object YouTube {
                         it.musicResponsiveListItemRenderer?.let { renderer -> SearchPage.toYTItem(renderer) }
                     }
                     ?: emptyList()
-            SearchResult(
+            val searchResult = SearchResult(
                 items = items,
                 continuation =
                     if (items.isEmpty()) {
@@ -443,6 +449,13 @@ object YouTube {
                                 ?.token
                     },
             )
+            // [VoidTune Patch: WP5 continuation-repeat guard]
+            if (searchResult.continuation != null && searchResult.continuation == continuation) {
+                InnerTubeParseLog.repeatedContinuation("searchContinuation", continuation)
+                searchResult.copy(continuation = null)
+            } else {
+                searchResult
+            }
         }
 
     private fun MusicShelfRenderer.toSearchSummary(): SearchSummary? {
@@ -1113,7 +1126,12 @@ object YouTube {
         val sections =
             sectionListRenderer.contents
                 .orEmpty()
-                .mapNotNull { it.toHomeSection() }
+                .mapNotNull { content ->
+                    // [VoidTune Patch: WP5 unknown-section logging]
+                    content.toHomeSection().also {
+                        if (it == null) InnerTubeParseLog.unknownSection("home", content)
+                    }
+                }
                 .mergeAdjacentFeaturedCardSections()
         val chips =
             sectionListRenderer.header
@@ -1430,7 +1448,14 @@ object YouTube {
     suspend fun browseContinuation(continuation: String): Result<BrowseResult> =
         runCatching {
             val response = innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
-            BrowseResult.fromContinuation(response)
+            val result = BrowseResult.fromContinuation(response)
+            // [VoidTune Patch: WP5 continuation-repeat guard]
+            if (result.continuation != null && result.continuation == continuation) {
+                InnerTubeParseLog.repeatedContinuation("browseContinuation", continuation)
+                result.copy(continuation = null)
+            } else {
+                result
+            }
         }
 
     suspend fun library(
